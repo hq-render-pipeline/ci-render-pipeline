@@ -1,0 +1,89 @@
+name: render-107chq
+on:
+  workflow_dispatch:
+    inputs:
+      span:
+        description: 'frames per matrix job (multiple of 240)'
+        required: true
+        default: '2400'
+jobs:
+  prep:
+    runs-on: ubuntu-22.04
+    outputs:
+      ranges: ${{ steps.m.outputs.ranges }}
+    steps:
+      - id: m
+        run: |
+          N=10252; S=${{ inputs.span }}
+          R="["; for ((a=0;a<N;a+=S)); do b=$((a+S)); [ $b -gt $N ] && b=$N; R="$R\"$a-$b\","; done
+          echo "ranges=${R%,}]" >> $GITHUB_OUTPUT
+  render:
+    needs: prep
+    strategy:
+      fail-fast: false
+      matrix:
+        range: ${{ fromJSON(needs.prep.outputs.ranges) }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libcairo2-dev pkg-config ffmpeg > /dev/null
+          pip install --quiet pycairo==1.20.1 numpy==2.2.6 pillow==12.3.0
+      - name: Decrypt and stage payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload_l107chq.tar.gz.enc -out /tmp/p.tar.gz -pass env:PAYLOAD_KEY
+          mkdir -p /tmp/b107c && tar xzf /tmp/p.tar.gz -C /tmp/b107c && rm /tmp/p.tar.gz
+          bash /tmp/b107c/setup.sh
+      - name: Render range ${{ matrix.range }}
+        run: |
+          S=${{ matrix.range }}
+          NPROC=4 bash /tmp/b107c/render_chunks.sh ${S%-*} ${S#*-}
+      - name: Encrypt chunks
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          cd /tmp/l107c/hq && tar czf /tmp/chunks.tgz ch_*.mp4
+          openssl enc -aes-256-cbc -pbkdf2 -in /tmp/chunks.tgz -out /tmp/chunks_${{ matrix.range }}.enc -pass env:PAYLOAD_KEY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunks-107chq-${{ matrix.range }}
+          path: /tmp/chunks_${{ matrix.range }}.enc
+  mux:
+    needs: render
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libcairo2-dev pkg-config ffmpeg > /dev/null
+          pip install --quiet pycairo==1.20.1 numpy==2.2.6 pillow==12.3.0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunks-107chq-*
+          path: /tmp/ch
+      - name: Decrypt payload and chunks, then mux
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload_l107chq.tar.gz.enc -out /tmp/p.tar.gz -pass env:PAYLOAD_KEY
+          mkdir -p /tmp/b107c && tar xzf /tmp/p.tar.gz -C /tmp/b107c && rm /tmp/p.tar.gz
+          bash /tmp/b107c/setup.sh
+          for f in /tmp/ch/*/*.enc; do
+            openssl enc -d -aes-256-cbc -pbkdf2 -in "$f" -out /tmp/chunks.tgz -pass env:PAYLOAD_KEY
+            tar xzf /tmp/chunks.tgz -C /tmp/l107c/hq && rm /tmp/chunks.tgz
+          done
+          ls /tmp/l107c/hq/ch_*.mp4 | wc -l
+          bash /tmp/b107c/mux.sh
+      - name: Encrypt final
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: openssl enc -aes-256-cbc -pbkdf2 -in /tmp/l107c/lesson_10_7_HQ.mp4 -out /tmp/final_107chq.enc -pass env:PAYLOAD_KEY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-107chq
+          path: /tmp/final_107chq.enc

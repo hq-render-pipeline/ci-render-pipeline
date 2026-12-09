@@ -46,7 +46,7 @@ jobs:
         env:
           PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
         run: |
-          cd /tmp/l88d/hq && tar czf /tmp/chunks.tgz ch_*.mp4
+          cd /tmp/l88/hq && tar czf /tmp/chunks.tgz ch_*.mp4
           openssl enc -aes-256-cbc -pbkdf2 -in /tmp/chunks.tgz -out /tmp/chunks_${{ matrix.range }}.enc -pass env:PAYLOAD_KEY
       - uses: actions/upload-artifact@v4
         with:
@@ -75,14 +75,14 @@ jobs:
           bash /tmp/b88d/setup.sh
           for f in /tmp/ch/*/*.enc; do
             openssl enc -d -aes-256-cbc -pbkdf2 -in "$f" -out /tmp/chunks.tgz -pass env:PAYLOAD_KEY
-            tar xzf /tmp/chunks.tgz -C /tmp/l88d/hq && rm /tmp/chunks.tgz
+            tar xzf /tmp/chunks.tgz -C /tmp/l88/hq && rm /tmp/chunks.tgz
           done
-          ls /tmp/l88d/hq/ch_*.mp4 | wc -l
+          ls /tmp/l88/hq/ch_*.mp4 | wc -l
           bash /tmp/b88d/mux.sh
       - name: Encrypt final
         env:
           PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
-        run: openssl enc -aes-256-cbc -pbkdf2 -in /tmp/l88d/lesson_8_8_HQ.mp4 -out /tmp/final_88dhq.enc -pass env:PAYLOAD_KEY
+        run: openssl enc -aes-256-cbc -pbkdf2 -in /tmp/l88/lesson_8_8_HQ.mp4 -out /tmp/final_88dhq.enc -pass env:PAYLOAD_KEY
       - uses: actions/upload-artifact@v4
         with:
           name: final-88dhq

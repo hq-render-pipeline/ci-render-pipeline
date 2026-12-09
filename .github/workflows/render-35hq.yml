@@ -14,7 +14,7 @@ jobs:
     steps:
       - id: m
         run: |
-          N=7902; S=${{ inputs.span }}
+          N=8542; S=${{ inputs.span }}
           R="["; for ((a=0;a<N;a+=S)); do b=$((a+S)); [ $b -gt $N ] && b=$N; R="$R\"$a-$b\","; done
           echo "ranges=${R%,}]" >> $GITHUB_OUTPUT
   render:
@@ -87,3 +87,10 @@ jobs:
         with:
           name: final-35hq
           path: /tmp/final_35hq.enc
+      - name: Upload to gofile
+        run: |
+          SRV=$(curl -s "https://api.gofile.io/servers" | jq -r '.data.servers[0].name')
+          echo "server: $SRV"
+          curl -s -F "file=@/tmp/l35/lesson_3_5_HQ.mp4;filename=CIA Part 1 - Lesson 3.5.mp4" "https://${SRV}.gofile.io/contents/uploadfile" | tee /tmp/gofile.json
+          echo
+          jq -r '.data.downloadPage' /tmp/gofile.json

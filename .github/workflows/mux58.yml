@@ -1,0 +1,41 @@
+name: mux58-upload
+on: workflow_dispatch
+jobs:
+  mux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download rendered chunks from run 48397089329
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chunks-58hq-*
+          run-id: 48397089329
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: hq-render-pipeline/ci-render-pipeline
+          path: /tmp/art58
+          merge-multiple: true
+      - name: Decrypt, extract, mux
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          set -e
+          mkdir -p /tmp/l58/hq /tmp/b58 /tmp/a58
+          printf '%s' "$PAYLOAD_KEY" > /tmp/k.txt
+          for f in /tmp/art58/chunks_*.enc; do
+            openssl enc -d -aes-256-cbc -pbkdf2 -in "$f" -out /tmp/c.tar.gz -pass file:/tmp/k.txt
+            tar xzf /tmp/c.tar.gz -C /tmp/l58/hq
+          done
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload_l58hq.tar.gz.enc -out /tmp/p.tar.gz -pass file:/tmp/k.txt
+          rm /tmp/k.txt
+          tar xzf /tmp/p.tar.gz -C /tmp/b58
+          cp /tmp/b58/a/scene*.wav /tmp/a58/
+          ls /tmp/l58/hq/
+          bash /tmp/b58/mux.sh
+          ls -la /tmp/l58/lesson_5_8_HQ.mp4
+      - name: Upload to gofile
+        run: |
+          SRV=$(curl -s "https://api.gofile.io/servers" | jq -r '.data.servers[0].name')
+          echo "server: $SRV"
+          curl -s -F "file=@/tmp/l58/lesson_5_8_HQ.mp4;filename=CIA Part 1 - Lesson 5.8.mp4" "https://${SRV}.gofile.io/contents/uploadfile" | tee /tmp/gofile.json
+          echo
+          jq -r '.data.downloadPage' /tmp/gofile.json

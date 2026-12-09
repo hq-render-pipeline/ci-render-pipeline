@@ -1,0 +1,53 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      lesson:
+        description: 'lesson number (e.g. 51)'
+        required: true
+      start:
+        description: 'first frame (sample mode)'
+        required: true
+        default: '1248'
+      end:
+        description: 'end frame, exclusive (sample mode)'
+        required: true
+        default: '1260'
+      mode:
+        description: 'sample (raw frames) or full (whole lesson)'
+        required: true
+        default: 'sample'
+jobs:
+  render:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libcairo2-dev pkg-config ffmpeg > /dev/null
+          pip install --quiet pycairo==1.20.1 numpy==2.2.6 pillow==12.3.0
+      - name: Decrypt and stage payload
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -in payload_l${{ inputs.lesson }}.tar.gz.enc -out /tmp/p.tar.gz -pass env:PAYLOAD_KEY
+          tar xzf /tmp/p.tar.gz -C /tmp && rm /tmp/p.tar.gz
+          mkdir -p ~/.fonts && cp /tmp/fonts/*.ttf ~/.fonts/ && fc-cache -f
+          for f in /tmp/l${{ inputs.lesson }}/a/*.flac; do ffmpeg -v error -y -i "$f" "${f%.flac}.wav"; done
+      - name: Render
+        run: bash /tmp/l${{ inputs.lesson }}/hqbuild${{ inputs.lesson }}.sh ${{ inputs.start }} ${{ inputs.end }} ${{ inputs.mode }}
+      - name: Encrypt output
+        env:
+          PAYLOAD_KEY: ${{ secrets.PAYLOAD_KEY }}
+        run: |
+          cd /tmp/l${{ inputs.lesson }}
+          if [ "${{ inputs.mode }}" = sample ]; then
+            openssl enc -aes-256-cbc -pbkdf2 -in hqpart_${{ inputs.start }}.raw -out /tmp/out_${{ inputs.lesson }}_${{ inputs.start }}.enc -pass env:PAYLOAD_KEY
+          else
+            openssl enc -aes-256-cbc -pbkdf2 -in out/lesson_*_hq.mp4 -out /tmp/out_${{ inputs.lesson }}_full.enc -pass env:PAYLOAD_KEY
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: render-${{ inputs.lesson }}-${{ inputs.mode }}-${{ inputs.start }}
+          path: /tmp/out_*.enc

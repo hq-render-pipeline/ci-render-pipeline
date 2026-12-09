@@ -16,7 +16,7 @@ jobs:
         run: |
           N=9521; S=${{ inputs.span }}
           R="["; for ((a=0;a<N;a+=S)); do b=$((a+S)); [ $b -gt $N ] && b=$N; R="$R\"$a-$b\","; done
-          echo "ranges=${R%,}" >> $GITHUB_OUTPUT
+          echo "ranges=${R%,}]" >> $GITHUB_OUTPUT
   render:
     needs: prep
     strategy:
